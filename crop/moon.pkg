@@ -1,0 +1,10 @@
+import {
+  "moonbitstack/moonimage",
+  "moonbitstack/moonimage/pnm",
+  "moonbitstack/moonimage/jpeg",
+  "mizchi/image" @avif,
+}
+
+import {
+  "moonbitlang/core/test",
+} for "test"

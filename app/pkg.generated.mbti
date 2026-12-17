@@ -1,0 +1,22 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "local/basicrop/app"
+
+import {
+  "xlz-star/moonbow/scene",
+  "xlz-star/moonbow/ui",
+}
+
+// Values
+pub let background : @scene.Rgba
+
+pub fn from_cli() -> (@ui.Window, @ui.App) -> Unit
+
+pub async fn run_worker() -> Bool
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

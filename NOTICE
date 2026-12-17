@@ -1,0 +1,32 @@
+Basicrop
+Copyright 2025 b-fuze
+https://github.com/b-fuze/basicrop/tree/1222e83c
+
+This version reimplements Basicrop in MoonBit with Moonbow under the MIT
+license in LICENSE. The command line, controls and interaction design are
+adapted from the original application. This port adds a responsive toolbar,
+source-pixel clipping and independent image conversion code. A separate
+MoonBit process decodes the original, prepares the preview and exports
+the selected pixels. No upstream application assets are bundled.
+
+The MIT components xlz-star/crop and justjavac/dialog are covered by
+LICENSE and LICENSE-dialog.
+
+The following modules are dependencies obtained from Mooncakes. Their
+published manifests declare Apache-2.0. See licenses/Apache-2.0.
+
+  xlz-star/moonbow 0.6.0
+  moonbitlang/x 0.5.9
+  moonbitstack/moonimage 0.2.1 (image codecs and raster operations)
+  mizchi/image 0.5.0 (AVIF encoder), mizchi/zlib
+  moonbitstack/moonbase, mooncrypt, moonrgba, moonzip
+  Milky2018/css, moon_skrifa, moon_swash, moon_yazi, moon_zeno, svg,
+  wgpu_mbt, windowing, xml
+  moonbit-community/clipboard, unicode-data, unicode-segmentation
+
+The SVG and CSS attribution notices are in licenses/svg-NOTICE and
+licenses/css-NOTICE. Moonbow includes Apache-2.0 code for chicle, window,
+moon_cosmic and moon_swash. Its Lucide and Feather icons are distributed
+under ISC and MIT (licenses/Lucide), Flutter graphics code under BSD-3-Clause
+(licenses/Flutter) and Wuffs under MIT or Apache-2.0 (licenses/Wuffs).
+wgpu-native v29.0.1.1 is distributed under MIT or Apache-2.0.

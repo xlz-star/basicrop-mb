@@ -1,0 +1,43 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "xlz-star/crop"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitstack/moonimage/raster",
+}
+
+// Values
+pub fn decode(BytesView) -> Source raise @raster.Refused
+
+pub fn pixel_edge(Float, Float, Float, Int32) -> Int32
+
+pub fn split_extension(String) -> (StringView, StringView)
+
+// Errors
+pub(all) suberror CropError {
+  EmptySelection
+  UnsupportedExtension(String)
+}
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct Rect {
+  x : Int32
+  y : Int32
+  width : Int32
+  height : Int32
+}
+pub fn Rect::between((Int32, Int32), (Int32, Int32)) -> Self?
+pub fn Rect::clip(Self, Int32, Int32) -> Self?
+pub fn Rect::full(Int32, Int32) -> Self
+
+pub struct Source {
+  image : @raster.Image
+  format : @raster.Format
+}
+pub fn Source::bounds(Self) -> Rect
+pub fn Source::encode(Self, Rect, destination? : String) -> Bytes raise
+
+// Type aliases
+
+// Traits

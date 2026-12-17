@@ -1,0 +1,24 @@
+import {
+  "xlz-star/crop",
+  "moonbitlang/core/async/io",
+  "moonbitlang/core/async/stdio",
+  "moonbitlang/core/encoding/base64",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+  "moonbitlang/core/string",
+  "moonbitlang/x/fs",
+  "xlz-star/moonbow/icons",
+  "xlz-star/moonbow/kit",
+  "xlz-star/moonbow/process",
+  "xlz-star/moonbow/scene",
+  "xlz-star/moonbow/ui",
+  "xlz-star/moonbow/worker",
+}
+
+import {
+  "moonbitlang/core/encoding/hex",
+  "moonbitstack/moonimage",
+} for "wbtest"
+
+supported_targets = "native"
