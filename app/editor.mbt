@@ -54,7 +54,7 @@ priv struct Drag {
 ///|
 priv struct Editor {
   bounds : @crop.Rect
-  submit : (@crop.Rect) -> Unit raise
+  submit : (@crop.Rect) -> Unit
   mut saving : Bool
   preview : @ui.ImageSource
   focus : @ui.FocusHandle
@@ -174,13 +174,7 @@ fn Editor::apply(
       guard self.fields.all(field => field.valid) && self.drag is None else {
         return
       }
-      (self.submit)(self.selection) catch {
-        err => {
-          self.error = Some("Failed to submit crop: \{err}")
-          cx.notify()
-          return
-        }
-      }
+      (self.submit)(self.selection)
       self.saving = true
       self.focus.focus(window)
       cx.notify()
@@ -200,7 +194,7 @@ fn mount(
   app : @ui.App,
   bounds : @crop.Rect,
   preview : @ui.ImageSource,
-  submit : (@crop.Rect) -> Unit raise,
+  submit : (@crop.Rect) -> Unit,
   done : () -> Unit,
 ) -> @ui.Entity[Editor] {
   app.bind_keys([

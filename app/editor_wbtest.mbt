@@ -54,7 +54,7 @@ test "reverse drag, resize and export preserve source pixels beyond the preview 
     app,
     source.bounds(),
     preview_image(source, request.input),
-    rect => saved = request.save(source, rect),
+    rect => saved = try! request.save(source, rect),
     () => abort("unexpected cancel"),
   ).read(app)
   window.render_root(850.0, 510.0, 2.0) |> ignore
@@ -101,7 +101,7 @@ test "drag beyond image, reset, invalid edits, stepper, Escape while editing" {
     app,
     source.bounds(),
     preview_image(source, request.input),
-    rect => ignore(request.save(source, rect)),
+    rect => ignore(try! request.save(source, rect)),
     () => closed = true,
   ).read(app)
   fn render() {

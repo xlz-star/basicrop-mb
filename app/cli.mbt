@@ -88,5 +88,5 @@ pub fn from_cli() -> (@ui.Window, @ui.App) -> Unit {
       @env.exit(2)
     }
   }
-  (window, app) => start_worker(window, app, request)
+  (window, app) => start(window, app, request)
 }

@@ -1,6 +1,6 @@
 ///|
-async fn main {
-  if @app.run_worker() {
+fn main {
+  if @worker.serve(@app.register) {
     return
   }
   let mount = @app.from_cli()

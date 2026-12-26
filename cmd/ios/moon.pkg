@@ -2,6 +2,7 @@ import {
   "local/basicrop/app",
   "xlz-star/moonbow/ios" @host,
   "xlz-star/moonbow/ui",
+  "xlz-star/moonbow/worker",
 }
 
 supported_targets = "native"

@@ -1,5 +1,5 @@
 ///|
-/// 原图只在工作进程中解码一次，保存时使用同一份像素。即使文件在拖选期间
+/// 原图只在工作端解码一次，保存时使用同一份像素。即使文件在拖选期间
 /// 被替换，也不会把用户选定的坐标套在另一张图片上。
 fn preview_image(source : @crop.Source, key : String) -> @ui.ImageSource raise {
   let original = source.image
@@ -25,66 +25,56 @@ fn preview_image(source : @crop.Source, key : String) -> @ui.ImageSource raise {
 }
 
 ///|
-#derive(ToJson, FromJson)
-priv enum Reply {
-  Preview(Int32, Int32, Int32, Int32)
-  Saved(Bool)
-  Failed(String)
+/// 原样显示给用户的说明。`fail` 会在前面加上源码位置。
+priv suberror ImageError {
+  ImageError(String)
 }
 
 ///|
-async fn reply(value : Reply) -> Unit {
-  @stdio.stdout.write(@utf8.encode(Json(value).stringify() + "\n"))
+impl Show for ImageError with fn output(self, logger) {
+  let ImageError(message) = self
+  logger.write_string(message)
 }
 
 ///|
-/// Moonbow 的进程流按行传输，分块编码避免产生一份整图大小的 UTF-16 字符串。
-async fn send_preview(source : @crop.Source) -> Unit {
-  guard preview_image(source, "") is Rgba(width~, height~, pixels~, ..) else {
-    fail("Invalid preview")
-  }
-  reply(Preview(source.image.width, source.image.height, width, height))
-  let mut start = 0
-  while start < pixels.length() {
-    let end = (start + 49152).min(pixels.length())
-    @stdio.stdout.write(@utf8.encode(@base64.encode(pixels[start:end]) + "\n"))
-    start = end
-  }
+fn to_bytes(value : Json) -> Bytes {
+  @utf8.encode(value.stringify())
 }
 
 ///|
-/// 桌面程序的后台入口。用户路径走标准输入，不经过命令行转义。
-pub async fn run_worker() -> Bool {
-  guard @env.args() is [_, "--basicrop-worker"] else { return false }
-  let input = @io.Utf8Reader(@stdio.stdin)
-  guard input.read_line() is Some(line) else { return true }
-  let request : Request = @json.from_json(@json.parse(line))
-  let source = @crop.decode(@fs.read_file(request.input)) catch {
-    err => {
-      reply(Failed("Failed to load image \{request.input}: \{err}"))
-      return true
+/// 工作端的处理函数，`main` 的第一句把它交给 `@worker.serve`。
+pub fn register(registry : @worker.Registry) -> Unit {
+  let mut opened : (Request, @crop.Source)? = None
+  registry.handle("open", (input, call) => {
+    let request : Request = @json.from_json(@json.parse(@utf8.decode(input)))
+    let source = @crop.decode(@fs.read_file(request.input)) catch {
+      err => raise ImageError("Failed to load image \{request.input}: \{err}")
     }
-  }
-  send_preview(source) catch {
-    err => {
-      reply(Failed("Failed to prepare preview: \{err}"))
-      return true
+    let preview = preview_image(source, "") catch {
+      err => raise ImageError("Failed to prepare preview: \{err}")
     }
-  }
-  while input.read_line() is Some(line) {
+    guard preview is Rgba(width~, height~, pixels~, ..) else {
+      raise ImageError("Invalid preview")
+    }
+    opened = Some((request, source))
+    // 尺寸先作为进度送出，结果就只有像素，主线程不用再复制一份。
+    call.progress(
+      to_bytes(Json((source.image.width, source.image.height, width, height))),
+    )
+    pixels
+  })
+  registry.handle("save", (input, _) => {
+    guard opened is Some((request, source)) else {
+      raise ImageError("No image is open")
+    }
     let (x, y, width, height) : (Int32, Int32, Int32, Int32) = @json.from_json(
-      @json.parse(line),
+      @json.parse(@utf8.decode(input)),
     )
     let saved = request.save(source, { x, y, width, height, }) catch {
-      err => {
-        reply(Failed("Failed to save \{request.output}: \{err}"))
-        continue
-      }
+      err => raise ImageError("Failed to save \{request.output}: \{err}")
     }
-    reply(Saved(saved))
-    break
-  }
-  true
+    to_bytes(Json(saved))
+  })
 }
 
 ///|
@@ -119,88 +109,79 @@ fn fatal(message : String) -> Unit {
 }
 
 ///|
-fn start_worker(window : @ui.Window, app : @ui.App, request : Request) -> Unit {
+fn start(window : @ui.Window, app : @ui.App, request : Request) -> Unit {
   let focus = app.focus_handle()
   window.set_root(app.new_entity(_ => Loading::{ focus, }))
   focus.focus(window)
-  let mut pending : (@crop.Rect, Int32, Int32, Buffer)? = None
+  // 原图只在工作端里，崩溃后无法接着保存。
+  let pool = @worker.Pool::new(app, on_crash=(reason, _) => {
+    fatal("Image worker exited unexpectedly: \{reason}")
+  })
+  window.on_closed(() => pool.close())
   let mut editor : @ui.Entity[Editor]? = None
-  let worker = @worker.spawn(
-    app,
-    ["--basicrop-worker"],
-    Json(request).stringify(),
-    (worker, bytes, app) => {
-      let line = @utf8.decode_lossy(bytes)
-      if pending is Some((bounds, width, height, data)) {
-        let chunk = @base64.decode(line) catch {
-          _ => return fatal("Invalid image data from worker")
+  let mut size = (0, 0, 0, 0)
+  fn save(rect : @crop.Rect) -> Unit {
+    pool.call(
+      "save",
+      to_bytes(Json((rect.x, rect.y, rect.width, rect.height))),
+      (result, app) => {
+        match result {
+          Ok(saved) => {
+            if saved == b"true" {
+              println(
+                "info: cropped and saved image successfully to: \{request.output}",
+              )
+            } else {
+              println("info: image not cropped and --force not specified")
+            }
+            window.request_close() |> ignore
+          }
+          Err(Closed) => ()
+          Err(error) => {
+            let message = "\{error}"
+            eprintln(message)
+            guard editor is Some(root) else { return }
+            root.update(app, (state, cx) => {
+              state.saving = false
+              state.error = Some(message)
+              cx.notify()
+            })
+          }
         }
-        data.write_bytesview(chunk[:])
-        if data.length() == width * height * 4 {
-          pending = None
+      },
+    )
+    |> ignore
+  }
+
+  pool.call(
+    "open",
+    to_bytes(Json(request)),
+    (result, app) => {
+      match result {
+        Ok(pixels) => {
+          let (w, h, width, height) = size
           let image = @ui.ImageSource::Rgba(
             key=request.input,
             width~,
             height~,
-            pixels=data.to_bytes(),
+            pixels~,
           )
           editor = Some(
-            mount(
-              window,
-              app,
-              bounds,
-              image,
-              rect => {
-                worker.send(
-                  Json((rect.x, rect.y, rect.width, rect.height)).stringify(),
-                )
-              },
-              () => window.request_close() |> ignore,
-            ),
+            mount(window, app, @crop.Rect::full(w, h), image, save, () => {
+              window.request_close() |> ignore
+            }),
           )
           window.refresh()
         }
-        return
-      }
-      let response : Reply = @json.from_json(@json.parse(line)) catch {
-        _ => return fatal("Invalid response from image worker")
-      }
-      match response {
-        Preview(w, h, width, height) =>
-          pending = Some(
-            (
-              @crop.Rect::full(w, h),
-              width,
-              height,
-              Buffer(capacity=width * height * 4),
-            ),
-          )
-        Failed(message) => {
-          guard editor is Some(root) else { return fatal(message) }
-          eprintln(message)
-          root.update(app, (state, cx) => {
-            state.saving = false
-            state.error = Some(message)
-            cx.notify()
-          })
-        }
-        Saved(saved) => {
-          if saved {
-            println(
-              "info: cropped and saved image successfully to: \{request.output}",
-            )
-          } else {
-            println("info: image not cropped and --force not specified")
-          }
-          worker.cancel()
-          window.request_close() |> ignore
-        }
+        Err(Closed) => ()
+        Err(error) => fatal("\{error}")
       }
     },
-    interactive=true,
-    on_finished=(code, _) => fatal("Image worker exited unexpectedly (\{code})"),
-  ) catch {
-    @process.ProcessError(message) => return fatal(message)
-  }
-  window.on_closed(() => worker.cancel())
+    on_progress=(data, _) => {
+      size = @json.from_json(@json.parse(@utf8.decode(data))) catch {
+        _ => return fatal("Invalid response from image worker")
+      }
+    },
+  )
+  |> ignore
 }
